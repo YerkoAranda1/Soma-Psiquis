@@ -148,3 +148,71 @@ def calcular_cobertura(solicitudes, capacidad):
     asignables = min(solicitudes, capacidad)
 
     return (asignables / solicitudes) * 100
+
+
+from django.db import transaction
+from django.core.exceptions import ValidationError
+
+from .models import Solicitud
+
+
+@transaction.atomic
+def asignar_solicitud(solicitud_id):
+
+    solicitud = Solicitud.objects.select_for_update().get(
+        pk=solicitud_id
+    )
+
+    if solicitud.estado != Solicitud.Estado.PENDIENTE:
+        raise ValidationError(
+            "La solicitud no está pendiente."
+        )
+
+    ultimo_dia = solicitud.semana + timedelta(days=4)
+
+    cupo = (
+        Disponibilidad.objects.filter(
+            fecha__range=(solicitud.semana, ultimo_dia),
+            practicante__activo=True,
+            practicante__institucion__activo=True
+        )
+        .exclude(
+            solicitudes__estado=Solicitud.Estado.ASIGNADA
+        )
+        .order_by("fecha", "hora_inicio", "id")
+        .first()
+    )
+
+    if cupo is None:
+        raise ValidationError(
+            "No existen cupos disponibles para esta semana."
+        )
+
+    solicitud.disponibilidad = cupo
+    solicitud.estado = Solicitud.Estado.ASIGNADA
+
+    solicitud.full_clean()
+    solicitud.save()
+
+    return solicitud
+
+
+@transaction.atomic
+def cancelar_solicitud(solicitud_id):
+
+    solicitud = Solicitud.objects.select_for_update().get(
+        pk=solicitud_id
+    )
+
+    if solicitud.estado == Solicitud.Estado.CANCELADA:
+        raise ValidationError(
+            "La solicitud ya fue cancelada."
+        )
+
+    solicitud.estado = Solicitud.Estado.CANCELADA
+    solicitud.disponibilidad = None
+
+    solicitud.full_clean()
+    solicitud.save()
+
+    return solicitud

@@ -138,3 +138,129 @@ class MatricesTest(TestCase):
         self.assertEqual(
             calcular_cupos_totales(matriz), 24
         )
+
+from django.urls import reverse
+from django.core.exceptions import ValidationError
+
+from .models import Solicitud
+
+from .services import (
+    asignar_solicitud,
+    cancelar_solicitud
+)
+
+
+class BackendTest(TestCase):
+
+    def setUp(self):
+
+        self.semana = date(2026, 11, 30)
+
+        institucion = Institucion.objects.create(
+            nombre="Institución Test"
+        )
+
+        practicante = Practicante.objects.create(
+            nombre="Practicante Test",
+            institucion=institucion
+        )
+
+        self.cupo = Disponibilidad.objects.create(
+            practicante=practicante,
+            fecha=self.semana,
+            hora_inicio=time(9, 0),
+            hora_fin=time(10, 0)
+        )
+
+        self.solicitud = Solicitud.objects.create(
+            codigo_estudiante="EST-001",
+            semana=self.semana
+        )
+
+    def test_asignar_solicitud(self):
+
+        resultado = asignar_solicitud(
+            self.solicitud.pk
+        )
+
+        self.assertEqual(
+            resultado.estado,
+            Solicitud.Estado.ASIGNADA
+        )
+
+        self.assertEqual(
+            resultado.disponibilidad,
+            self.cupo
+        )
+
+    def test_evitar_doble_asignacion(self):
+
+        asignar_solicitud(self.solicitud.pk)
+
+        otra = Solicitud.objects.create(
+            codigo_estudiante="EST-002",
+            semana=self.semana
+        )
+
+        with self.assertRaises(ValidationError):
+            asignar_solicitud(otra.pk)
+
+    def test_cancelar_y_liberar_cupo(self):
+
+        asignar_solicitud(self.solicitud.pk)
+
+        resultado = cancelar_solicitud(
+            self.solicitud.pk
+        )
+
+        self.assertEqual(
+            resultado.estado,
+            Solicitud.Estado.CANCELADA
+        )
+
+        self.assertIsNone(
+            resultado.disponibilidad
+        )
+
+        otra = Solicitud.objects.create(
+            codigo_estudiante="EST-003",
+            semana=self.semana
+        )
+
+        asignada = asignar_solicitud(otra.pk)
+
+        self.assertEqual(
+            asignada.disponibilidad,
+            self.cupo
+        )
+
+    def test_dashboard(self):
+
+        respuesta = self.client.get(
+            reverse("gestion:dashboard"),
+            {"semana": self.semana.isoformat()}
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+
+        self.assertEqual(
+            respuesta.context["capacidad"], 1
+        )
+
+        self.assertEqual(
+            respuesta.context["total_solicitudes"], 1
+        )
+
+    def test_modulo_matematico(self):
+
+        respuesta = self.client.get(
+            reverse("gestion:matematicas"),
+            {"semana": self.semana.isoformat()}
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+
+        self.assertEqual(
+            respuesta.context["vector"],
+            [1, 0, 0, 0, 0]
+        )

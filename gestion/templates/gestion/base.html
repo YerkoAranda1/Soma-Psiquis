@@ -1,0 +1,42 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Soma & Psiquis{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'gestion/css/styles.css' %}">
+    <script defer src="{% static 'gestion/js/charts.js' %}"></script>
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'gestion:dashboard' %}?semana={{ semana|date:'Y-m-d' }}">
+            <span class="brand-mark" aria-hidden="true">S<span>+</span></span>
+            <span>Soma &amp; Psiquis<small>Gestión de bienestar</small></span>
+        </a>
+        <p class="nav-label">PLATAFORMA</p>
+        <nav class="nav" aria-label="Menú principal">
+            <a {% if pagina == 'dashboard' %}class="active" aria-current="page"{% endif %} href="{% url 'gestion:dashboard' %}?semana={{ semana|date:'Y-m-d' }}"><span aria-hidden="true">01</span> Resumen general</a>
+            <a {% if tipo == 'solicitudes' %}class="active" aria-current="page"{% endif %} href="{% url 'gestion:solicitudes' %}?semana={{ semana|date:'Y-m-d' }}"><span aria-hidden="true">02</span> Solicitudes</a>
+            <a {% if tipo == 'disponibilidad' %}class="active" aria-current="page"{% endif %} href="{% url 'gestion:disponibilidad' %}?semana={{ semana|date:'Y-m-d' }}"><span aria-hidden="true">03</span> Horarios</a>
+            <a {% if tipo == 'practicantes' %}class="active" aria-current="page"{% endif %} href="{% url 'gestion:practicantes' %}?semana={{ semana|date:'Y-m-d' }}"><span aria-hidden="true">04</span> Practicantes</a>
+            <a {% if tipo == 'instituciones' %}class="active" aria-current="page"{% endif %} href="{% url 'gestion:instituciones' %}?semana={{ semana|date:'Y-m-d' }}"><span aria-hidden="true">05</span> Instituciones</a>
+            <a {% if pagina == 'matematicas' %}class="active" aria-current="page"{% endif %} href="{% url 'gestion:matematicas' %}?semana={{ semana|date:'Y-m-d' }}"><span aria-hidden="true">06</span> Análisis matemático</a>
+        </nav>
+        <div class="side-footer"><strong>Prototipo académico</strong><br>Funciones y Matrices · INACAP<br>Utilizar solo datos ficticios.</div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <span class="eyebrow">SOMA &amp; PSIQUIS / PANEL DE GESTIÓN</span>
+            <a class="admin-link" href="{% url 'admin:index' %}">Administración Django ↗</a>
+        </header>
+        {% for mensaje in messages %}
+            <div class="notice {{ mensaje.tags }}" role="status">{{ mensaje }}</div>
+        {% endfor %}
+        {% block content %}{% endblock %}
+        <footer class="footer">Soma &amp; Psiquis · Simulación administrativa, no servicio clínico.</footer>
+    </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,82 @@
+{% extends 'gestion/base.html' %}
+{% block title %}Soma & Psiquis | {% if pagina == 'dashboard' %}Resumen{% elif pagina == 'matematicas' %}Matemáticas{% else %}{{ tipo|capfirst }}{% endif %}{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow accent">{% if pagina == 'matematicas' %}UNIDADES 1, 2 Y 4{% else %}GESTIÓN SEMANAL{% endif %}</p>
+        <h1>{% if pagina == 'dashboard' %}Resumen general{% elif pagina == 'matematicas' %}Análisis matemático{% elif tipo == 'disponibilidad' %}Horarios de atención{% else %}{{ tipo|capfirst }}{% endif %}</h1>
+        <p class="muted">{% if pagina == 'dashboard' %}Consulta los recursos y la cobertura de la semana.{% elif pagina == 'matematicas' %}Explora los modelos matemáticos y la capacidad registrada en el sistema.{% else %}Registra y consulta los datos de tu prototipo.{% endif %}</p>
+    </div>
+    <form class="week-form" method="get">
+        <label for="semana-filtro">Semana (lunes)</label>
+        <div class="inline"><input id="semana-filtro" type="date" name="semana" value="{{ semana|date:'Y-m-d' }}" required><button class="button secondary" type="submit">Consultar</button></div>
+    </form>
+</section>
+{% if pagina == 'dashboard' %}
+<section class="metrics" aria-label="Indicadores semanales">
+    <article class="metric"><span>Solicitudes activas</span><strong>{{ total_solicitudes }}</strong><small>Sin incluir canceladas</small></article>
+    <article class="metric"><span>Capacidad programada</span><strong>{{ capacidad }}</strong><small>Cupos semanales</small></article>
+    <article class="metric"><span>Practicantes activos</span><strong>{{ total_practicantes }}</strong><small>Instituciones activas</small></article>
+    <article class="metric"><span>Solicitudes pendientes</span><strong>{{ pendientes }}</strong><small>Aún sin asignar</small></article>
+</section>
+<section class="split">
+    <article class="panel"><p class="eyebrow accent">INDICADORES</p><h2>Cobertura de asignación</h2><p class="muted">Diferencia entre la capacidad potencial y los cupos asignados.</p>
+        <div class="progress-label"><span>Cobertura potencial</span><strong>{% if cobertura is not None %}{{ cobertura|floatformat:1 }}%{% else %}—{% endif %}</strong></div>
+        {% if cobertura is not None %}<progress max="100" value="{{ cobertura|floatformat:'2u' }}">{{ cobertura|floatformat:1 }}%</progress>{% endif %}
+        <div class="progress-label"><span>Cobertura real (asignadas)</span><strong>{% if cobertura_real is not None %}{{ cobertura_real|floatformat:1 }}%{% else %}—{% endif %}</strong></div>
+        {% if cobertura_real is not None %}<progress class="real" max="100" value="{{ cobertura_real|floatformat:'2u' }}">{{ cobertura_real|floatformat:1 }}%</progress>{% endif %}
+        {% if cobertura is None %}<p class="muted">No hay solicitudes para calcular cobertura.</p>{% endif %}
+    </article>
+    <article class="panel"><p class="eyebrow accent">OPERACIÓN</p><h2>Estado de los recursos</h2>
+        <dl class="stats"><div><dt>Solicitudes asignadas</dt><dd>{{ asignadas }}</dd></div><div><dt>Cupos libres</dt><dd>{{ cupos_libres }}</dd></div><div><dt>Déficit de capacidad</dt><dd>{{ deficit }}</dd></div></dl>
+        <p class="muted small">El déficit mide cuántas solicitudes exceden la capacidad total, no cuántas están pendientes de asignación.</p>
+    </article>
+</section>
+<section class="panel callout"><div><p class="eyebrow accent">FUNCIONES Y MATRICES</p><h2>Explora el modelo matemático</h2><p class="muted">Consulta la matriz de cupos y simula el crecimiento semanal de la demanda.</p></div><a class="button" href="{% url 'gestion:matematicas' %}?semana={{ semana|date:'Y-m-d' }}">Ir al análisis →</a></section>
+{% elif pagina == 'registros' %}
+<section class="registry">
+    <article class="panel"><h2>Nuevo registro</h2><p class="muted small">{% if tipo == 'solicitudes' %}Usa códigos ficticios como EST-001; selecciona el lunes de la semana.{% elif tipo == 'disponibilidad' %}Cada horario representa un cupo individual de lunes a viernes.{% else %}Completa los campos solicitados.{% endif %}</p>
+        <form method="post" class="stack">{% csrf_token %}
+            {% include 'gestion/fields.html' %}
+            <button class="button" type="submit">Registrar</button>
+        </form>
+    </article>
+    <article class="panel records"><div class="section-heading"><h2>Registros existentes</h2><span class="count">{{ objetos|length }} registros</span></div>
+        <div class="table-scroll"><table>
+        {% if tipo == 'solicitudes' %}<thead><tr><th>Estudiante</th><th>Estado</th><th>Cupo</th><th>Acciones</th></tr></thead>
+        {% elif tipo == 'disponibilidad' %}<thead><tr><th>Practicante</th><th>Fecha</th><th>Horario</th></tr></thead>
+        {% elif tipo == 'practicantes' %}<thead><tr><th>Nombre</th><th>Institución</th><th>Estado</th></tr></thead>
+        {% else %}<thead><tr><th>Nombre</th><th>Estado</th></tr></thead>{% endif %}
+        <tbody>{% for objeto in objetos %}<tr>
+            {% if tipo == 'solicitudes' %}
+            <td><strong>{{ objeto.codigo_estudiante }}</strong></td><td><span class="status {{ objeto.estado|lower }}">{{ objeto.get_estado_display }}</span></td><td>{% if objeto.disponibilidad %}{{ objeto.disponibilidad.practicante }}<br><span class="small muted">{{ objeto.disponibilidad.fecha|date:'d/m/Y' }} · {{ objeto.disponibilidad.hora_inicio|time:'H:i' }}</span>{% else %}—{% endif %}</td>
+            <td><div class="actions">{% if objeto.estado == 'PENDIENTE' %}<form method="post" action="{% url 'gestion:asignar' objeto.pk %}">{% csrf_token %}<button class="button mini" type="submit">Asignar</button></form>{% endif %}{% if objeto.estado != 'CANCELADA' %}<form method="post" action="{% url 'gestion:cancelar' objeto.pk %}">{% csrf_token %}<button class="button mini danger" type="submit">Cancelar</button></form>{% endif %}</div></td>
+            {% elif tipo == 'disponibilidad' %}<td>{{ objeto.practicante }}</td><td>{{ objeto.fecha|date:'d/m/Y' }}</td><td>{{ objeto.hora_inicio|time:'H:i' }} – {{ objeto.hora_fin|time:'H:i' }}</td>
+            {% elif tipo == 'practicantes' %}<td>{{ objeto.nombre }}</td><td>{{ objeto.institucion }}</td><td>{% if objeto.activo %}<span class="status asignada">Activo</span>{% else %}<span class="status cancelada">Inactivo</span>{% endif %}</td>
+            {% else %}<td>{{ objeto.nombre }}</td><td>{% if objeto.activo %}<span class="status asignada">Activa</span>{% else %}<span class="status cancelada">Inactiva</span>{% endif %}</td>{% endif %}
+        </tr>{% empty %}<tr><td colspan="{% if tipo == 'solicitudes' %}4{% elif tipo == 'instituciones' %}2{% else %}3{% endif %}" class="empty">No existen registros.</td></tr>{% endfor %}</tbody></table></div>
+        {% if tipo != 'solicitudes' %}<p class="small muted">Para modificar registros existentes, utiliza la administración de Django.</p>{% endif %}
+    </article>
+</section>
+{% elif pagina == 'matematicas' %}
+<section class="panel"><div class="section-heading"><div><p class="eyebrow accent">PARÁMETROS DE SIMULACIÓN</p><h2>Configura el escenario</h2></div></div><p class="muted">Los parámetros de demanda y crecimiento son supuestos, no estadísticas de INACAP.</p>
+    <form method="get" class="sim-form"><input type="hidden" name="semana" value="{{ semana|date:'Y-m-d' }}">{% include 'gestion/fields.html' %}<button class="button" type="submit">Calcular escenario</button></form>
+    {% if form.errors %}<div class="notice warning">Parámetros incorrectos. Los resultados siguientes muestran el escenario predeterminado.</div>{% endif %}
+</section>
+<section class="split math-summary">
+    <article class="panel"><p class="eyebrow accent">UNIDAD 1 · FUNCIÓN POLINÓMICA</p><h2>Capacidad teórica</h2><div class="formula">C(x) = q · x</div><p class="small muted">x = practicantes; q = cupos por practicante.</p><p class="equation">{{ datos.cupos_por_practicante }} × {{ datos.practicantes }} = <strong>{{ capacidad_teorica }}</strong></p><p class="muted small">Cupos simulados por semana; no modifica los horarios registrados.</p></article>
+    <article class="panel"><p class="eyebrow accent">UNIDAD 2 · FUNCIÓN LOGARÍTMICA</p><h2>Umbral de capacidad</h2><div class="formula">t = ln(C / D₀) / ln(1 + r)</div><p class="small muted">C = capacidad programada ({{ capacidad }}); D₀ = demanda inicial; r = tasa decimal.</p>{% if saturacion is not None %}<p class="equation"><strong>{{ saturacion|floatformat:2 }}</strong> semanas</p>{% if saturacion == 0 %}<p class="small muted">La capacidad ya se alcanzó o superó en la semana inicial.</p>{% else %}<p class="small muted">Tiempo teórico hasta alcanzar la capacidad programada.</p>{% endif %}{% else %}<p class="equation">Sin cruce calculable</p><p class="small muted">No existe demanda inicial positiva o no hay crecimiento suficiente.</p>{% endif %}</article>
+</section>
+<section class="panel"><p class="eyebrow accent">UNIDAD 2 Y 4 · EXPONENCIAL Y SUCESIÓN</p><h2>Proyección de demanda</h2><div class="formula">D(t) = D₀ · (1 + r)<sup>t</sup></div><p class="muted small">D₀ = {{ datos.demanda_inicial }}; crecimiento = {{ datos.tasa }}% semanal; t = semanas transcurridas. La capacidad registrada se mantiene constante para la simulación.</p>
+    {{ grafico|json_script:'grafico-datos' }}
+    <div id="grafico-demanda" class="chart" role="img" aria-label="Gráfico de demanda proyectada y capacidad semanal"></div>
+    <div class="legend"><span><i></i> Demanda estimada</span><span><i class="capacity-line"></i> Capacidad registrada</span></div>
+    <details><summary>Ver sucesión de valores numéricos</summary><div class="table-scroll"><table><thead><tr><th>Semana t</th><th>Demanda estimada</th></tr></thead><tbody>{% for valor in sucesion %}<tr><td>{{ forloop.counter0 }}</td><td>{{ valor|floatformat:2 }}</td></tr>{% endfor %}</tbody></table></div></details>
+</section>
+<section class="panel"><div class="section-heading"><div><p class="eyebrow accent">UNIDAD 4 · MATRICES, VECTORES Y SUMATORIAS</p><h2>Matriz de disponibilidad</h2></div><span class="count">Dimensión {{ dimension }}</span></div>
+    <p class="muted">Aᵢⱼ representa los cupos programados del practicante i para el día j, incluidos los ya asignados.</p>
+    <div class="table-scroll"><table class="matrix"><thead><tr><th>Practicante</th><th>Lun</th><th>Mar</th><th>Mié</th><th>Jue</th><th>Vie</th><th>Total</th></tr></thead><tbody>{% for fila in filas_matriz %}<tr><th>{{ fila.nombre }}</th>{% for cupo in fila.cupos %}<td>{{ cupo }}</td>{% endfor %}<td><strong>{{ fila.total }}</strong></td></tr>{% empty %}<tr><td colspan="7" class="empty">No hay practicantes activos.</td></tr>{% endfor %}</tbody><tfoot><tr><th>Vector diario</th>{% for cupo in vector %}<td>{{ cupo }}</td>{% endfor %}<td>{{ capacidad }}</td></tr></tfoot></table></div>
+    <div class="split math-summary"><div><div class="formula">v = 1ᵀ · A</div><p class="small muted">Multiplicación del vector fila de unos por la matriz.</p><p class="equation">v = ({% for cupo in vector %}{{ cupo }}{% if not forloop.last %}, {% endif %}{% endfor %})</p></div><div><div class="formula">C = Σ vⱼ</div><p class="small muted">Sumatoria de los cinco días de atención.</p><p class="equation"><strong>{{ capacidad }}</strong> cupos programados</p></div></div>
+</section>
+{% endif %}
+{% endblock %}
